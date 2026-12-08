@@ -1,0 +1,60 @@
+[tools]
+go = "1.21.6"
+python = "3.12.8"
+uv = "latest"
+protoc = "25.3"
+terraform = "latest"
+
+[env]
+_.path = ["{{env.HOME}}/go/bin"]
+
+[tasks.setup]
+description = "Install Python deps and Go protobuf compiler plugins"
+run = """
+uv --project python sync
+go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.34.2
+go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.4.0
+"""
+
+[tasks.proto]
+description = "Generate Go and Python gRPC stubs from proto/rolloutd/v1/rolloutd.proto"
+run = """
+mkdir -p go/gen/rolloutd/v1 python/src/rolloutd/v1
+protoc -I proto \
+  --go_out=go/gen --go_opt=paths=source_relative \
+  --go-grpc_out=go/gen --go-grpc_opt=paths=source_relative \
+  proto/rolloutd/v1/rolloutd.proto
+uv --project python run python -m grpc_tools.protoc -I proto \
+  --python_out=python/src \
+  --grpc_python_out=python/src \
+  proto/rolloutd/v1/rolloutd.proto
+"""
+
+[tasks.tidy]
+description = "Tidy Go module dependencies"
+dir = "go"
+run = "go mod tidy"
+
+[tasks.build]
+description = "Build the rolloutd Go binary"
+dir = "go"
+run = "go build -o ../bin/rolloutd ./cmd/rolloutd"
+
+[tasks.check]
+description = "Generate stubs, tidy, build, and verify Go and Python wire contracts"
+run = """
+mise run proto
+mise run tidy
+mise run build
+./bin/rolloutd
+uv --project python run python -c 'from rolloutd.v1 import rolloutd_pb2, rolloutd_pb2_grpc; s = rolloutd_pb2.TokenSpan(token_ids=[1,2,3], logprobs=[-0.1,-0.2,-0.3], trainable=True, policy_version=0); print("python contract ready:", len(s.token_ids), s.trainable, s.policy_version)'
+"""
+
+[tasks."infra:validate"]
+description = "Format-check and validate Terraform configuration in infra/"
+dir = "infra"
+run = """
+terraform fmt -check
+terraform init -backend=false
+terraform validate
+"""
