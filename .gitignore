@@ -1,3 +1,31 @@
-## Ignore the spec files 
+## Ignore the spec files
 spec
 
+## build and generated binaries
+bin/
+*.exe
+
+## Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Generated experiment data, sandboxes, checkpoints, traces
+data/generated/
+runs/
+*.db
+*.sqlite
+*.pt
+*.safetensors
+
+# OS / editors
+.DS_Store
