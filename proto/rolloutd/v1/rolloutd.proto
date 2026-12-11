@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package rolloutd.v1;
+
+option go_package = "rolloutd/gen/rolloutd/v1;rolloutdv1";
+
+// Canonical contiguous slice of token IDs inside a multi-turn trajectory.
+// Prompt and sandbox observation spans set trainable=false and omit logprobs.
+// Model-generated spans set trainable=true, supply one rollout-time logprob per
+// token, and tag the exact policy_version that produced them.
+message TokenSpan {
+  repeated int32 token_ids = 1;
+  repeated float logprobs = 2;
+  bool trainable = 3;
+  int64 policy_version = 4;
+}
+
+message Trajectory {
+  string rollout_id = 1;
+  string group_id = 2;
+  string prompt_id = 3;
+  repeated TokenSpan spans = 4;
+  double reward = 5;
+  int64 min_policy_version = 6;
+  int64 max_policy_version = 7;
+  int32 turns = 8;
+  string termination_reason = 9;
+}
+
+message RolloutGroup {
+  string group_id = 1;
+  string prompt_id = 2;
+  repeated Trajectory trajectories = 3;
+}
+
+message ChatMessage {
+  string role = 1; // "system", "user", "assistant", "tool"
+  string content;
+}
+
+message TokenizeRequest {
+  // Either supply structured chat messages (applies model chat template)
+  // or raw text (e.g. a formatted tool observation snippet).
+  repeated ChatMessage messages = 1;
+  string raw_text = 2;
+  bool add_generation_prompt = 3;
+}
+
+message TokenizeResponse {
+  repeated int32 token_ids = 1;
+}
+
+message DetokenizeRequest {
+  repeated int32 token_ids = 1;
+}
+
+message DetokenizeResponse {
+  string text = 1;
+}
+
+message GenerateRequest {
+  string request_id = 1;
+  repeated int32 prompt_token_ids = 2;
+  SamplingParams sampling = 3;
+}
+
+message GenerateResponse {
+  string request_id = 1;
+  repeated int32 output_token_ids = 2;
+  repeated float output_logprobs = 3;
+  string finish_reason = 4; // "stop", "length", "aborted"
+  int64 policy_version = 5;
+  int32 kv_prefix_hit_tokens = 6;
+  double prefill_ms = 7;
+  double decode_ms = 8;
+}
+
+message AbortRequest {
+  string request_id = 1;
+}
+
+message AbortResponse {
+  bool aborted = 1;
+}
+
+message GetStatsRequest{}
+
+message InferenceStats {
+    int64 policy_version = 1;
+    double kv_cache_utilization = 2; // [0.0, 1.0]
+    double prefix_cache_hit_rate = 3; // [0.0, 1.0]
+    int32 running_requests = 4;
+    int32 waiting_requests = 5;
+    bool paused = 6;
+}
+
+enum GenerationControlAction {
+    GENERATION_CONTROL_ACTION_UNSPECIFIED = 0;
+    GENERATION_CONTROL_ACTION_PAUSE = 1;
+    GENERATION_CONTROL_ACTION_RESUME = 2;
+}
+
+message ControlGenerationRequest {
+    GenerationControlAction action = 1;
+}
+
+message ControlGenerationResponse {
+    bool paused = 1;
+}
+
+enum WeightSyncMode {
+    WEIGHT_SYNC_MODE_UNSPECIFIED = 0;
+    WEIGHT_SYNC_MODE_DISK_CHECKPOINT = 1;
+    WEIGHT_SYNC_MODE_NCCL_BROADCAST = 2;
+}
+
+message UpdateWeightsRequest {
+    WeightSyncMode mode = 1;
+    int64 target_policy_version = 2;
+    string checkpoint_path = 3; // used when mode == DISK_CHECKPOINT
+    string nccl_master_addr = 4; // used when mode = NCCL_BROADCAST
+    int32 nccl_master_port = 5;
+}
+
+message UpdateWeightsResponse {
+    int64 active_policy_version = 1;
+    double sync_duration_ms = 2;
+}
+
+service InferenceService {
+    rpc Tokenize(TokenizeRequest) returns (TokenizeResponse);
+    rpc Detokenize(DetokenizeRequest) returns (DetokenizeResponse);
+    rpc Generate(GenerateRequest) returns (GenerateResponse);
+    rpc Abort(AbortRequest) returns (AbortResponse);
+    rpc GetStats(GetStatsRequest) returns (InferenceStats);
+    rpc ControlGeneration(ControlGenerationRequest) returns (ControlGenerationResponse);
+    rpc UpdateWeights(UpdateWeightsRequest) returns (UpdateWeightsResponse);
+}
+
+message TrainStepRequest {
+  repeated RolloutGroup groups = 1;
+  int64 current_policy_version = 2;
+  WeightSyncMode sync_mode = 3;
+  string checkpoint_dir = 4; // used when sync_mode == DISK_CHECKPOINT
+  string nccl_master_addr = 5; // used when sync_mode == NCCL_BROADCAST
+  int32 nccl_master_port = 6;
+}
+
+message TrainStepResponse {
+  int64 new_policy_version = 1;
+  double loss = 2;
+  double mean_reward = 3;
+  double mean_kl = 4;
+  double mean_logprob_diff = 5; // mean |logp_train - logp_infer|
+  double clip_fraction = 6;
+  double step_duration_ms = 7;
+  string checkpoint_path = 8;
+}
+
+service TrainerService {
+  rpc TrainStep(TrainStepRequest) returns (TrainStepResponse);
+}
