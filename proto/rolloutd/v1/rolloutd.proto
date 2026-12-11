@@ -35,7 +35,7 @@ message RolloutGroup {
 
 message ChatMessage {
   string role = 1; // "system", "user", "assistant", "tool"
-  string content;
+  string content = 2;
 }
 
 message TokenizeRequest {
@@ -56,6 +56,15 @@ message DetokenizeRequest {
 
 message DetokenizeResponse {
   string text = 1;
+}
+
+message SamplingParams {
+  int32 max_new_tokens = 1;
+  float temperature = 2;
+  float top_p = 3;
+  repeated int32 stop_token_ids = 4;
+  repeated string stop_strings = 5;
+  int64 seed = 6;
 }
 
 message GenerateRequest {
