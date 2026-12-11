@@ -14,7 +14,7 @@ func main() {
 	}
 
 	fmt.Printf(
-		"rolloutd contract ready: token=%d trainable=%v policy_version=%s\n",
+		"rolloutd contract ready: token=%d trainable=%v policy_version=%d\n",
 		len(span.TokenIds),
 		span.Trainable,
 		span.PolicyVersion,
