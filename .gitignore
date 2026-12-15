@@ -21,6 +21,7 @@ __pycache__/
 
 # Generated experiment data, sandboxes, checkpoints, traces
 data/generated/
+data/bird/
 runs/
 *.db
 *.sqlite
