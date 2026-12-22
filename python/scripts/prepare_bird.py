@@ -120,7 +120,7 @@ def split_key(db_id: str) -> bytes:
     return hashlib.sha256(f"42/{db_id}".encode()).digest()
 
 def build(root: Path, cache: Path, sample: bool) -> None:
-    """Build the demo or database-disjoint BIRD splits and record their provenane"""
+    """Build the demo or database-disjoint BIRD splits and record their provenance."""
     inputs: dict[str, str | dict[str, str]] = {"sqlite": sqlite3.sqlite_version, "revision": REV}
     groups: dict[str, list[IndexedItem]]
     if sample:
@@ -130,6 +130,39 @@ def build(root: Path, cache: Path, sample: bool) -> None:
             archive = fetch(f"{ARCHIVES}/{split}.zip", cache / f"{split}.zip")
             inputs[split] = sha256_file(archive)
             unpack(archive, cache / split)
+        path = fetch(FILTERED, cache / "filtered.jsonl")
+        inputs["filtered"] = sha256_file(path)
+        train: list[BirdItem] = [
+            json.loads(line) for line in path.read_text().splitlines() if line.strip()
+        ]
+        (dev_path,) = (cache / "dev").rglob("dev.json")
+        dev: list[BirdItem] = json.loads(dev_path.read_text())
+        if (len(train), len(dev)) != (6601, 1534):
+            raise ValueError("check release and annotation files")
+        ids = {t["db_id"] for t in train}
+        if ids.intersection(t["db_id"] for t in dev):
+            raise ValueError("database overlap")
+        ordered = sorted(ids, key=split_key)
+        held = set(ordered[:max(1, len(ids) // 10)])
+        groups = {"fit": [], "validation": [], "dev": list(enumerate(dev))}
+        for i, t in enumerate(train):
+            groups["validation" if t["db_id"] in held else "fit"].append((i, t))
+    dbs: dict[str, Path] = {}
+    for path in cache.rglob("*.sqlite"):
+        if "__MACOSX" in path.parts or path.name.startswith("._"):
+            continue
+        if path.stem in dbs:
+            raise ValueError(f"ambiguous database {path.stem}")
+        dbs[path.stem] = path
+    used: set[str] = set()
+    for name, items in groups.items():
+        fingerprints = {sha256_file(dbs[k]) for k in {t["db_id"] for _, t in items}}
+        if used & fingerprints:
+            raise ValueError("identical database bytes cross split boundary")
+        used.update(fingerprints)
+        inputs[name + "_hashes"] = prepare(root, name, items, dbs)
+        print(name, "input", len(items), "see private/excluded.jsonl for failures")
+    (root / "sources.json").write_text(json.dumps(inputs, sort_keys=True, indent=2) + "\n")
 
 
 
