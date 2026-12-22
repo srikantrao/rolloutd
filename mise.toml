@@ -50,6 +50,11 @@ mise run build
 uv --project python run python -c 'from rolloutd.v1 import rolloutd_pb2, rolloutd_pb2_grpc; s = rolloutd_pb2.TokenSpan(token_ids=[1,2,3], logprobs=[-0.1,-0.2,-0.3], trainable=True, policy_version=0); print("python contract ready:", len(s.token_ids), s.trainable, s.policy_version)'
 """
 
+[tasks."python:test"]
+description = "Run the Python test suite with pytest"
+dir = "python"
+run = "uv run pytest tests"
+
 [tasks."infra:validate"]
 description = "Format-check and validate Terraform configuration in infra/"
 dir = "infra"
