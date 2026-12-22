@@ -63,3 +63,15 @@ terraform fmt -check
 terraform init -backend=false
 terraform validate
 """
+
+[tasks."env:test"]
+run = """
+uv --project python run pytest -q python/tests/test_query.py
+go -C go test ./pkg/bird
+"""
+
+[tasks."env:demo"]
+run = "uv --project python run python python/scripts/prepare_bird.py data/demo --demo"
+
+[tasks."env:prepare-all"]
+run = "uv --project python run python python/scripts/prepare_bird.py data/bird-v1"
